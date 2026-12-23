@@ -1,8 +1,6 @@
 (function () {
   "use strict";
   var API = "https://n8n.viltrumbox.es/webhook/conquest-app";
-  // Enlace al chat del coach, solo para los atletas que lo tengan
-  var CHAT = { capi: "https://claude.ai/code/session_01DdZcPC7i4qR9FRwHXJDY5B" };
   var DN = ["L", "M", "X", "J", "V", "S", "D"];
   var DLONG = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
   var MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -47,7 +45,7 @@
     var s = {}, r = {};
     (d.sessions || []).forEach(function (x) { if (x.date) s[x.date] = x; });
     (d.results || []).forEach(function (x) { if (x.date) r[x.date] = x; });
-    sessions = s; results = r; atleta = d.atleta && d.atleta.id;
+    sessions = s; results = r; chatUrl = (d.atleta && d.atleta.chat) || null;
   }
 
   function load(showErrors) {
@@ -83,11 +81,11 @@
     selected = k.indexOf(today) >= 0 ? today : (k[0] || iso(weekStart));
   }
 
-  var atleta = null;
+  var chatUrl = null;
   function onData() {
     $("#menu").hidden = false;
     var chat = $("#chat");
-    if (chat) { var u = atleta && CHAT[atleta]; chat.hidden = !u; if (u) chat.href = u; }
+    if (chat) { var u = chatUrl; chat.hidden = !u; if (u) chat.href = u; }
     if (firstLoad) {
       firstLoad = false;
       var ws = sessionWeeks(), cur = iso(monday(new Date()));
