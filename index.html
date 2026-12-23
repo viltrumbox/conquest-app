@@ -27,6 +27,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:1
 header{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
 .brand{font-family:var(--f-mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
 h1{font-family:var(--f-display);font-weight:800;font-size:clamp(32px,8vw,46px);line-height:.95;margin:0;letter-spacing:.01em;text-transform:uppercase}
+.chatbtn{color:var(--accent-ink);background:var(--accent)!important;border-color:var(--accent)!important;text-decoration:none;font-weight:600}
 .menu{background:none;border:1px solid var(--line);border-radius:8px;color:var(--muted);font-size:12px;padding:6px 10px}
 .weekbar{display:flex;align-items:center;gap:8px;justify-content:space-between}
 .weeklabel{font-family:var(--f-display);font-weight:700;font-size:20px;text-transform:uppercase;letter-spacing:.02em;text-align:center;flex:1;min-width:0}
@@ -84,7 +85,7 @@ textarea:focus,select:focus,input:focus{outline:2px solid var(--accent);outline-
 <div class="wrap">
   <header>
     <div><span class="brand">Viltrum Program</span><h1>Conquest Protocol</h1></div>
-    <button class="menu" id="menu" hidden>Salir</button>
+    <div style="display:flex;gap:8px"><a class="menu chatbtn" id="chat" hidden target="_blank" rel="noopener">💬 Chat</a><button class="menu" id="menu" hidden>Salir</button></div>
   </header>
   <div id="app"><div class="empty"><strong>Cargando</strong>Conectando con tu programación…</div></div>
 </div>
