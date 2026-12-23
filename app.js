@@ -1,0 +1,222 @@
+(function () {
+  "use strict";
+  var API = "https://n8n.viltrumbox.es/webhook/conquest-app";
+  var DN = ["L", "M", "X", "J", "V", "S", "D"];
+  var DLONG = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+  var MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  var $ = function (s) { return document.querySelector(s); };
+  var pad = function (n) { return String(n).padStart(2, "0"); };
+  var iso = function (d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
+  var parse = function (s) { var p = s.split("-").map(Number); return new Date(p[0], p[1] - 1, p[2]); };
+  var monday = function (d) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; };
+  var addDays = function (d, n) { var x = new Date(d); x.setDate(x.getDate() + n); return x; };
+  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
+  var store = {
+    get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+    del: function (k) { try { localStorage.removeItem(k); } catch (e) {} }
+  };
+
+  var token = null, sessions = {}, results = {}, weekStart = monday(new Date()), selected = iso(new Date());
+  var dirty = false, firstLoad = true, lastSig = "";
+
+  // Token: ?t=... en la URL o guardado en el móvil
+  var qs = new URLSearchParams(location.search);
+  if (qs.get("t")) { store.set("cp_token", qs.get("t")); history.replaceState(null, "", location.pathname); }
+  token = store.get("cp_token");
+
+  $("#menu").onclick = function () {
+    if (!confirm("¿Cerrar sesión en este móvil?")) return;
+    store.del("cp_token"); store.del("cp_cache"); token = null; showLogin();
+  };
+
+  function showLogin(msg) {
+    $("#menu").hidden = true;
+    $("#app").innerHTML = '<div class="block login"><span class="lbl">Código de acceso</span>' +
+      '<input type="text" id="tok" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Pega aquí tu código">' +
+      '<button class="save" id="go">Entrar</button><span class="status err">' + esc(msg || "") + '</span></div>';
+    $("#go").onclick = function () {
+      var v = $("#tok").value.trim(); if (!v) return;
+      store.set("cp_token", v); token = v; load(true);
+    };
+  }
+
+  function applyData(d) {
+    var s = {}, r = {};
+    (d.sessions || []).forEach(function (x) { if (x.date) s[x.date] = x; });
+    (d.results || []).forEach(function (x) { if (x.date) r[x.date] = x; });
+    sessions = s; results = r;
+  }
+
+  function load(showErrors) {
+    if (!token) { showLogin(); return; }
+    fetch(API + "/data?t=" + encodeURIComponent(token), { cache: "no-store" })
+      .then(function (res) {
+        if (res.status === 401) throw { auth: true };
+        return res.json();
+      })
+      .then(function (d) {
+        if (!d || !d.ok) throw { auth: true };
+        var sig = JSON.stringify([d.sessions, d.results]);
+        store.set("cp_cache", JSON.stringify(d));
+        if (sig === lastSig && !firstLoad) return;
+        lastSig = sig; applyData(d); onData();
+      })
+      .catch(function (e) {
+        if (e && e.auth) { store.del("cp_token"); store.del("cp_cache"); token = null; showLogin("Código no válido."); return; }
+        var c = store.get("cp_cache");
+        if (c && firstLoad) { try { applyData(JSON.parse(c)); onData(); setStatus("Sin conexión: viendo la última copia.", "err"); } catch (x) {} }
+        else if (showErrors || firstLoad) { $("#app").innerHTML = '<div class="empty"><strong>Sin conexión</strong>No se ha podido cargar la programación. Prueba otra vez en un momento.</div>'; }
+      });
+  }
+
+  function sessionWeeks() {
+    var set = {}; Object.keys(sessions).forEach(function (k) { set[iso(monday(parse(k)))] = 1; });
+    return Object.keys(set).sort();
+  }
+
+  function pickDay() {
+    var k = Object.keys(sessions).filter(function (k) { return iso(monday(parse(k))) === iso(weekStart); }).sort();
+    var today = iso(new Date());
+    selected = k.indexOf(today) >= 0 ? today : (k[0] || iso(weekStart));
+  }
+
+  function onData() {
+    $("#menu").hidden = false;
+    if (firstLoad) {
+      firstLoad = false;
+      var ws = sessionWeeks(), cur = iso(monday(new Date()));
+      if (ws.length && ws.indexOf(cur) < 0) { var fut = ws.filter(function (w) { return w > cur; }); weekStart = parse(fut.length ? fut[0] : ws[ws.length - 1]); }
+      else weekStart = parse(cur);
+      pickDay();
+      buildShell();
+    }
+    renderWeek();
+    if (!dirty && !editing()) renderDay();
+  }
+
+  function buildShell() {
+    $("#app").innerHTML = '<div class="weekbar"><button class="nav" id="prev" aria-label="Semana anterior">‹</button>' +
+      '<div class="weeklabel" id="weeklabel"></div><button class="nav" id="next" aria-label="Semana siguiente">›</button></div>' +
+      '<div class="days" id="days" role="group" aria-label="Días" style="margin-top:16px"></div><main id="main" style="margin-top:16px"></main>';
+    $("#prev").onclick = function () { if (dirty && !confirmLeave()) return; var ws = sessionWeeks().filter(function (w) { return w < iso(weekStart); }); if (!ws.length) return; weekStart = parse(ws[ws.length - 1]); pickDay(); renderWeek(); renderDay(); };
+    $("#next").onclick = function () { if (dirty && !confirmLeave()) return; var ws = sessionWeeks().filter(function (w) { return w > iso(weekStart); }); if (!ws.length) return; weekStart = parse(ws[0]); pickDay(); renderWeek(); renderDay(); };
+  }
+
+  function renderBody(text) {
+    return String(text || "").split("\n").filter(function (l) { return l.trim() !== ""; }).map(function (l) {
+      if (/^\s{2,}- /.test(l)) return '<div class="ln b2">' + esc(l.replace(/^\s+- /, "")) + "</div>";
+      if (/^- /.test(l)) return '<div class="ln b">' + esc(l.slice(2)) + "</div>";
+      if (/^# /.test(l)) return '<div class="ln t">' + esc(l.slice(2)) + "</div>";
+      return '<div class="ln">' + esc(l) + "</div>";
+    }).join("");
+  }
+
+  function isDone(r) { return r && (r.completed || Object.keys(r.done || {}).some(function (k) { return r.done[k]; })); }
+
+  function renderWeek() {
+    var days = $("#days"); if (!days) return;
+    days.innerHTML = "";
+    var today = iso(new Date());
+    for (var i = 0; i < 7; i++) {
+      (function (i) {
+        var d = addDays(weekStart, i), k = iso(d), s = sessions[k], r = results[k];
+        var b = document.createElement("button");
+        b.className = "day" + (s ? " has" : " rest") + (isDone(r) ? " done" : "") + (k === today ? " today" : "");
+        b.setAttribute("aria-pressed", k === selected ? "true" : "false");
+        b.innerHTML = '<span class="dn">' + DN[i] + '</span><span class="dd">' + d.getDate() + '</span><span class="dot"></span>';
+        b.onclick = function () { if (k === selected) return; if (dirty && !confirmLeave()) return; selected = k; renderWeek(); renderDay(); };
+        days.appendChild(b);
+      })(i);
+    }
+    var first = Object.keys(sessions).map(function (k) { return sessions[k]; }).filter(function (s) { return iso(monday(parse(s.date))) === iso(weekStart); })[0];
+    var end = addDays(weekStart, 6);
+    $("#weeklabel").innerHTML = esc(first && first.week ? first.week : "Semana") + "<small>" + weekStart.getDate() + " " + MES[weekStart.getMonth()] + " – " + end.getDate() + " " + MES[end.getMonth()] + "</small>";
+    var ws = sessionWeeks(), cur = iso(weekStart);
+    $("#prev").disabled = !ws.some(function (w) { return w < cur; });
+    $("#next").disabled = !ws.some(function (w) { return w > cur; });
+  }
+
+  var leaveArmed = false;
+  function confirmLeave() {
+    if (leaveArmed) { leaveArmed = false; dirty = false; return true; }
+    leaveArmed = true; setStatus("Tienes cambios sin guardar. Pulsa otra vez para salir sin guardar.", "err");
+    setTimeout(function () { leaveArmed = false; }, 4000); return false;
+  }
+  function setStatus(t, cls) { var el = $("#status"); if (el) { el.textContent = t; el.className = "status" + (cls ? " " + cls : ""); } }
+  function editing() { var ae = document.activeElement; return !!(ae && ae.matches && ae.matches("#main textarea,#main select,#main input")); }
+
+  function draftKey() { return "cp_draft_" + selected; }
+
+  function renderDay() {
+    var main = $("#main"); if (!main) return;
+    var s = sessions[selected], d = parse(selected), wi = (d.getDay() + 6) % 7;
+    var dateTxt = DLONG[wi] + " " + d.getDate() + " " + MES[d.getMonth()];
+    dirty = false;
+    if (!s) {
+      main.innerHTML = '<div class="dayhead"><span class="date">' + esc(dateTxt) + '</span><h2>Descanso</h2></div><div class="empty" style="margin-top:12px"><strong>Día libre</strong>No hay entreno programado.</div>';
+      return;
+    }
+    var r = results[selected] || {};
+    var draft = null; try { draft = JSON.parse(store.get(draftKey()) || "null"); } catch (e) {}
+    var src = draft && (!r.updatedAt || draft.at > r.updatedAt) ? draft : null;
+    var br = (src || r).blocks || {}, bd = (src || r).done || {};
+    var h = '<div class="dayhead"><span class="date">' + esc(dateTxt) + "</span><h2>" + esc(s.title) + "</h2></div>";
+    if (s.intro) h += '<div class="block"><div class="body">' + renderBody(s.intro) + "</div></div>";
+    (s.blocks || []).forEach(function (b) {
+      var id = "r-" + b.id;
+      h += '<section class="block"><div class="bhead"><span class="letter">' + esc(b.id) + '</span><span class="btitle">' + esc(b.title) + "</span>" + (b.optional ? '<span class="tag">Opcional</span>' : "") + "</div>" +
+        '<div class="body">' + renderBody(b.body) + "</div>" +
+        '<div class="res"><label class="lbl" for="' + id + '">Mis resultados / notas</label><textarea id="' + id + '" data-b="' + esc(b.id) + '" placeholder="Pesos, tiempos, reps, sensaciones…">' + esc(br[b.id] || "") + "</textarea>" +
+        '<label class="chk"><input type="checkbox" data-d="' + esc(b.id) + '"' + (bd[b.id] ? " checked" : "") + "> Hecho</label></div></section>";
+    });
+    var rpe = src ? src.rpe : r.rpe, notes = src ? src.notes : r.notes;
+    h += '<section class="block"><div class="row"><div><label class="lbl" for="rpe">RPE</label><select id="rpe"><option value="">—</option>' +
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) { return "<option" + (String(rpe) === String(n) ? " selected" : "") + ">" + n + "</option>"; }).join("") + "</select></div>" +
+      '<div class="grow"><label class="lbl" for="gnotes">Comentarios del día</label><textarea id="gnotes" placeholder="Sueño, peso, sensaciones, molestias…">' + esc(notes || "") + "</textarea></div></div></section>" +
+      '<div class="sticky"><div class="row" style="justify-content:space-between;align-items:center"><span class="status" id="status"></span><button class="save" id="save">Guardar</button></div></div>';
+    main.innerHTML = h;
+    if (src) { dirty = true; setStatus("Borrador sin guardar recuperado.", "err"); }
+    else setStatus(r.updatedAt ? "Guardado " + new Date(r.updatedAt).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "Sin resultados todavía");
+    var t = null;
+    main.querySelectorAll("textarea,select,input").forEach(function (el) {
+      el.addEventListener(el.tagName === "TEXTAREA" ? "input" : "change", function () {
+        dirty = true; setStatus("Cambios sin guardar");
+        clearTimeout(t); t = setTimeout(function () { store.set(draftKey(), JSON.stringify(collect())); }, 600);
+      });
+    });
+    $("#save").onclick = save;
+  }
+
+  function collect() {
+    var s = sessions[selected] || {}, blocks = {}, done = {};
+    document.querySelectorAll("#main textarea[data-b]").forEach(function (t) { if (t.value.trim()) blocks[t.dataset.b] = t.value.trim(); });
+    document.querySelectorAll("#main input[data-d]").forEach(function (c) { done[c.dataset.d] = c.checked; });
+    var main = (s.blocks || []).filter(function (b) { return !b.optional; });
+    return { date: selected, title: s.title || "", blocks: blocks, done: done, rpe: $("#rpe").value || null, notes: $("#gnotes").value.trim(),
+      completed: main.length > 0 && main.every(function (b) { return done[b.id]; }), at: new Date().toISOString() };
+  }
+
+  function save() {
+    var ae = document.activeElement; if (ae && ae.blur) ae.blur();
+    var body = collect(), btn = $("#save"), date = selected;
+    var payload = Object.assign({ t: token }, body);
+    btn.disabled = true; setStatus("Guardando…");
+    fetch(API + "/save", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "d=" + encodeURIComponent(JSON.stringify(payload)) })
+      .then(function (res) { if (res.status === 401) throw { auth: true }; return res.json(); })
+      .then(function (d) {
+        if (!d || !d.ok) throw {};
+        body.updatedAt = d.updatedAt; results[date] = body; store.del("cp_draft_" + date);
+        if (date === selected) { dirty = false; setStatus("Guardado", "ok"); }
+        renderWeek();
+      })
+      .catch(function (e) { setStatus(e && e.auth ? "Código no válido: vuelve a entrar." : "No se pudo guardar (sin conexión). Tu texto sigue aquí; prueba otra vez.", "err"); })
+      .then(function () { btn.disabled = false; });
+  }
+
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && token && !dirty && !editing()) load(false); });
+
+  if ("serviceWorker" in navigator) { window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); }); }
+
+  load(true);
+})();

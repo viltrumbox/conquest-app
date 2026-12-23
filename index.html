@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f1115">
+<title>Conquest Protocol</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#eef0f3; --surface:#ffffff; --ink:#15181d; --muted:#5b6370; --line:#d6dae1;
+  --accent:#c4122f; --accent-ink:#ffffff; --ok:#1f7a4a; --chip:#e3e6eb;
+  --f-display:"Arial Narrow","Roboto Condensed",Impact,sans-serif;
+  --f-body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:ui-monospace,Menlo,"Roboto Mono",monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#0f1115; --surface:#181b21; --ink:#e9ecf1; --muted:#9aa3b1; --line:#2a2f38;
+  --accent:#ff4a5f; --accent-ink:#14060a; --ok:#4cc38a; --chip:#232831; color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5}
+.wrap{max-width:720px;margin:0 auto;padding:max(18px,env(safe-area-inset-top)) 16px 48px;display:flex;flex-direction:column;gap:16px}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.brand{font-family:var(--f-mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+h1{font-family:var(--f-display);font-weight:800;font-size:clamp(32px,8vw,46px);line-height:.95;margin:0;letter-spacing:.01em;text-transform:uppercase}
+.menu{background:none;border:1px solid var(--line);border-radius:8px;color:var(--muted);font-size:12px;padding:6px 10px}
+.weekbar{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.weeklabel{font-family:var(--f-display);font-weight:700;font-size:20px;text-transform:uppercase;letter-spacing:.02em;text-align:center;flex:1;min-width:0}
+.weeklabel small{display:block;font-family:var(--f-body);font-size:12px;color:var(--muted);text-transform:none;letter-spacing:0;font-weight:400}
+button{font:inherit;color:inherit;cursor:pointer}
+.nav{background:var(--surface);border:1px solid var(--line);border-radius:8px;width:40px;height:40px;font-size:18px}
+.nav:disabled{opacity:.35;cursor:default}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.day{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 0 6px;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
+.day .dn{font-family:var(--f-mono);font-size:10px;letter-spacing:.1em;color:var(--muted)}
+.day .dd{font-family:var(--f-display);font-weight:800;font-size:22px;line-height:1}
+.day .dot{width:6px;height:6px;border-radius:50%;background:transparent}
+.day.has .dot{background:var(--muted)}
+.day.done .dot{background:var(--ok)}
+.day.rest{opacity:.55}
+.day.today .dn{color:var(--accent)}
+.day[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.day[aria-pressed="true"] .dn{color:inherit}
+.dayhead{display:flex;flex-direction:column;gap:2px;padding-top:4px}
+.dayhead .date{font-family:var(--f-mono);font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.dayhead h2{font-family:var(--f-display);font-weight:800;font-size:28px;line-height:1.05;margin:0;text-transform:uppercase}
+.block{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.bhead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.letter{font-family:var(--f-display);font-weight:800;font-size:22px;color:var(--accent);line-height:1}
+.btitle{font-weight:600;font-size:16px;flex:1;min-width:0}
+.tag{font-family:var(--f-mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;background:var(--chip);color:var(--muted);padding:2px 7px;border-radius:4px}
+.body{display:flex;flex-direction:column;gap:3px;min-width:0;overflow-wrap:anywhere}
+.ln.b{padding-left:14px;position:relative}
+.ln.b::before{content:"";position:absolute;left:2px;top:.62em;width:5px;height:5px;background:var(--accent);border-radius:1px}
+.ln.b2{padding-left:30px;position:relative}
+.ln.b2::before{content:"–";position:absolute;left:16px;color:var(--muted)}
+.ln.t{font-weight:600}
+.res{border-top:1px dashed var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px}
+.lbl{font-family:var(--f-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+textarea,select,input[type=text]{width:100%;font:inherit;font-size:16px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+textarea{min-height:64px;resize:vertical}
+textarea:focus,select:focus,input:focus{outline:2px solid var(--accent);outline-offset:0;border-color:transparent}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.chk input{width:20px;height:20px;accent-color:var(--ok)}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+.row > div{display:flex;flex-direction:column;gap:6px;min-width:0}
+.row .grow{flex:1;min-width:200px}
+.save{background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:12px 18px;font-family:var(--f-display);font-weight:800;font-size:18px;text-transform:uppercase;letter-spacing:.04em}
+.save:disabled{opacity:.5}
+.status{font-size:13px;color:var(--muted);min-height:1.2em}
+.status.ok{color:var(--ok)}
+.status.err{color:var(--accent)}
+.empty{background:var(--surface);border:1px dashed var(--line);border-radius:10px;padding:28px 16px;text-align:center;color:var(--muted)}
+.empty strong{display:block;font-family:var(--f-display);font-size:26px;color:var(--ink);text-transform:uppercase}
+.login{display:flex;flex-direction:column;gap:10px}
+.sticky{position:sticky;bottom:0;padding:10px 0 max(10px,env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><span class="brand">Viltrum Program</span><h1>Conquest Protocol</h1></div>
+    <button class="menu" id="menu" hidden>Salir</button>
+  </header>
+  <div id="app"><div class="empty"><strong>Cargando</strong>Conectando con tu programación…</div></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
