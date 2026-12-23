@@ -27,17 +27,42 @@
 
   $("#menu").onclick = function () {
     if (!confirm("¿Cerrar sesión en este móvil?")) return;
-    store.del("cp_token"); store.del("cp_cache"); token = null; showLogin();
+    store.del("cp_token"); store.del("cp_cache"); token = null; firstLoad = true; lastSig = ""; showLogin();
   };
 
+  function post(path, obj) {
+    return fetch(API + path, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "d=" + encodeURIComponent(JSON.stringify(obj)) });
+  }
+
   function showLogin(msg) {
-    $("#menu").hidden = true;
-    $("#app").innerHTML = '<div class="block login"><span class="lbl">Código de acceso</span>' +
-      '<input type="text" id="tok" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Pega aquí tu código">' +
-      '<button class="save" id="go">Entrar</button><span class="status err">' + esc(msg || "") + '</span></div>';
+    $("#menu").hidden = true; var c = $("#chat"); if (c) c.hidden = true;
+    var last = store.get("cp_email") || "";
+    $("#app").innerHTML = '<div class="block login"><span class="lbl">Entrar</span>' +
+      '<p style="margin:0;color:var(--muted)">Escribe tu email y te mandamos un código de acceso.</p>' +
+      '<input type="email" id="em" autocomplete="email" inputmode="email" placeholder="tu@email.com" value="' + esc(last) + '">' +
+      '<button class="save" id="go">Enviar código</button><span class="status err" id="lst">' + esc(msg || "") + "</span></div>";
     $("#go").onclick = function () {
-      var v = $("#tok").value.trim(); if (!v) return;
-      store.set("cp_token", v); token = v; load(true);
+      var em = $("#em").value.trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { $("#lst").textContent = "Revisa el email."; return; }
+      $("#go").disabled = true; $("#lst").className = "status"; $("#lst").textContent = "Enviando…";
+      post("/login-start", { email: em }).then(function () { store.set("cp_email", em); showCode(em); })
+        .catch(function () { $("#go").disabled = false; $("#lst").className = "status err"; $("#lst").textContent = "Sin conexión. Prueba otra vez."; });
+    };
+  }
+
+  function showCode(em) {
+    $("#app").innerHTML = '<div class="block login"><span class="lbl">Código de acceso</span>' +
+      '<p style="margin:0;color:var(--muted)">Si ' + esc(em) + ' está dado de alta, te acaba de llegar un código de 6 cifras (mira también en spam). Caduca en 10 minutos.</p>' +
+      '<input type="text" id="cod" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" style="font-size:24px;letter-spacing:.3em;text-align:center">' +
+      '<button class="save" id="ok">Entrar</button><button class="menu" id="back" style="align-self:center">Cambiar email o reenviar</button>' +
+      '<span class="status err" id="cst"></span></div>';
+    $("#back").onclick = function () { showLogin(); };
+    $("#ok").onclick = function () {
+      var code = $("#cod").value.replace(/\D/g, ""); if (code.length !== 6) { $("#cst").textContent = "Son 6 cifras."; return; }
+      $("#ok").disabled = true; $("#cst").className = "status"; $("#cst").textContent = "Comprobando…";
+      post("/login-verify", { email: em, code: code }).then(function (r) { return r.json(); }).then(function (d) {
+        if (d && d.ok && d.t) { store.set("cp_token", d.t); token = d.t; firstLoad = true; lastSig = ""; load(true); }
+        else { $("#ok").disabled = false; $("#cst").className = "status err"; $("#cst").textContent = "Código incorrecto o caducado."; }
+      }).catch(function () { $("#ok").disabled = false; $("#cst").className = "status err"; $("#cst").textContent = "Código incorrecto o caducado."; });
     };
   }
 
@@ -63,7 +88,7 @@
         lastSig = sig; applyData(d); onData();
       })
       .catch(function (e) {
-        if (e && e.auth) { store.del("cp_token"); store.del("cp_cache"); token = null; showLogin("Código no válido."); return; }
+        if (e && e.auth) { store.del("cp_token"); store.del("cp_cache"); token = null; showLogin("Tu acceso no está activo. Vuelve a entrar con tu email."); return; }
         var c = store.get("cp_cache");
         if (c && firstLoad) { try { applyData(JSON.parse(c)); onData(); setStatus("Sin conexión: viendo la última copia.", "err"); } catch (x) {} }
         else if (showErrors || firstLoad) { $("#app").innerHTML = '<div class="empty"><strong>Sin conexión</strong>No se ha podido cargar la programación. Prueba otra vez en un momento.</div>'; }
