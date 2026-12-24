@@ -70,7 +70,30 @@
     var s = {}, r = {};
     (d.sessions || []).forEach(function (x) { if (x.date) s[x.date] = x; });
     (d.results || []).forEach(function (x) { if (x.date) r[x.date] = x; });
-    sessions = s; results = r; chatUrl = (d.atleta && d.atleta.chat) || null;
+    sessions = s; results = r; chatUrl = (d.atleta && d.atleta.chat) || null; tvOk = !!(d.atleta && d.atleta.tv);
+  }
+
+  // Botón 📺: manda un apartado a la tele del box (solo atletas con permiso; caduca a los 90')
+  var tvOk = false, tvCur = null;
+  function tvKey(date, id) { return date + "|" + id; }
+  function tvMark() {
+    document.querySelectorAll(".tvbtn").forEach(function (b) { var on = tvCur === b.dataset.k; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
+  }
+  function tvState() {
+    if (!tvOk) return;
+    fetch(API + "/tv-now", { cache: "no-store" }).then(function (r) { return r.json(); })
+      .then(function (d) { tvCur = d && d.on ? tvKey(d.fecha, d.bloque) : null; tvMark(); }).catch(function () {});
+  }
+  function tvSend(btn) {
+    var s = sessions[selected] || {}, id = btn.dataset.id, b = (s.blocks || []).filter(function (x) { return x.id === id; })[0];
+    if (!b) return;
+    var k = tvKey(selected, id), on = tvCur !== k;
+    btn.disabled = true;
+    post("/tv", { t: token, on: on, date: selected, block: id, title: id + " · " + (b.title || ""), body: b.body || "" })
+      .then(function (r) { if (!r.ok) throw {}; return r.json(); })
+      .then(function (d) { tvCur = d && d.on ? k : null; tvMark(); setStatus(on ? "En la tele (se quita sola en 90')" : "Quitado de la tele", "ok"); })
+      .catch(function () { setStatus("No se pudo mandar a la tele.", "err"); })
+      .then(function () { btn.disabled = false; });
   }
 
   function load(showErrors) {
@@ -193,7 +216,8 @@
     if (s.intro) h += '<div class="block"><div class="body">' + renderBody(s.intro) + "</div></div>";
     (s.blocks || []).forEach(function (b) {
       var id = "r-" + b.id;
-      h += '<section class="block"><div class="bhead"><span class="letter">' + esc(b.id) + '</span><span class="btitle">' + esc(b.title) + "</span>" + (b.optional ? '<span class="tag">Opcional</span>' : "") + "</div>" +
+      h += '<section class="block"><div class="bhead"><span class="letter">' + esc(b.id) + '</span><span class="btitle">' + esc(b.title) + "</span>" + (b.optional ? '<span class="tag">Opcional</span>' : "") +
+        (tvOk ? '<button type="button" class="tvbtn" data-id="' + esc(b.id) + '" data-k="' + esc(tvKey(selected, b.id)) + '" aria-label="Mandar a la tele" aria-pressed="false">📺</button>' : "") + "</div>" +
         '<div class="body">' + renderBody(b.body) + "</div>" +
         '<div class="res"><label class="lbl" for="' + id + '">Mis resultados / notas</label><textarea id="' + id + '" data-b="' + esc(b.id) + '" placeholder="Pesos, tiempos, reps, sensaciones…">' + esc(br[b.id] || "") + "</textarea>" +
         '<label class="chk"><input type="checkbox" data-d="' + esc(b.id) + '"' + (bd[b.id] ? " checked" : "") + "> Hecho</label></div></section>";
@@ -214,6 +238,8 @@
       });
     });
     $("#save").onclick = save;
+    main.querySelectorAll(".tvbtn").forEach(function (b) { b.onclick = function () { tvSend(b); }; });
+    tvMark(); tvState();
   }
 
   function collect() {

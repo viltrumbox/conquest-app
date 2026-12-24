@@ -54,6 +54,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .letter{font-family:var(--f-display);font-weight:800;font-size:22px;color:var(--accent);line-height:1}
 .btitle{font-weight:600;font-size:16px;flex:1;min-width:0}
 .tag{font-family:var(--f-mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;background:var(--chip);color:var(--muted);padding:2px 7px;border-radius:4px}
+.tvbtn{margin-left:auto;align-self:center;font-size:18px;line-height:1;padding:6px 9px;border-radius:8px;border:1px solid var(--line);background:var(--chip);cursor:pointer}
+.tvbtn.on{background:var(--accent);border-color:var(--accent)}
+.tvbtn:disabled{opacity:.5}
 .body{display:flex;flex-direction:column;gap:3px;min-width:0;overflow-wrap:anywhere}
 .ln.b{padding-left:14px;position:relative}
 .ln.b::before{content:"";position:absolute;left:2px;top:.62em;width:5px;height:5px;background:var(--accent);border-radius:1px}
